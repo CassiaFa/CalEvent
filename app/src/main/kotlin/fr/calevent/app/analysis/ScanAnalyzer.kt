@@ -9,6 +9,7 @@ import fr.calevent.app.ocr.OcrDebugDump
 import fr.calevent.app.ocr.createOcrEngine
 import fr.calevent.core.Region
 import fr.calevent.core.ShiftCodeTable
+import fr.calevent.core.image.ArgbImage
 import fr.calevent.core.image.GridDetector
 import fr.calevent.core.image.OcrPreprocess
 import fr.calevent.core.image.PhotoZones
@@ -64,13 +65,13 @@ class ScanAnalyzer {
         createOcrEngine(context).use { engine ->
             val started = System.currentTimeMillis()
             var best = Attempt(0, original, engine.recognize(original), null)
-            best = best.copy(result = ScheduleParser.parse(best.text, today, codes))
+            best = best.copy(result = ScheduleParser.parse(best.text, today, codes) { colourPixels(original) })
             if (needsOtherOrientations(best)) {
                 for (degrees in intArrayOf(90, 180, 270)) {
                     currentCoroutineContext().ensureActive()
                     val turned = rotated(original, degrees)
                     val text = engine.recognize(turned)
-                    val attempt = Attempt(degrees, turned, text, ScheduleParser.parse(text, today, codes))
+                    val attempt = Attempt(degrees, turned, text, ScheduleParser.parse(text, today, codes) { colourPixels(turned) })
                     if (attempt.score > best.score) {
                         if (best.bitmap !== original) best.bitmap.recycle()
                         best = attempt
@@ -127,6 +128,24 @@ class ScanAnalyzer {
         emptyList()
     }
 
+    /**
+     * Colour pixels of [bitmap] reduced to [INK_SIDE] on the long side, for the layouts read by ink colour (semester
+     * calendar with handwritten letters). Only called by the parser when it needs them; null on failure.
+     */
+    private fun colourPixels(bitmap: Bitmap): ArgbImage? = try {
+        val factor = minOf(1.0, INK_SIDE.toDouble() / max(bitmap.width, bitmap.height))
+        val w = max(1, (bitmap.width * factor).roundToInt())
+        val h = max(1, (bitmap.height * factor).roundToInt())
+        val small = if (factor < 1.0) bitmap.scale(w, h) else bitmap
+        try {
+            IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }.let { ArgbImage(w, h, it) }
+        } finally {
+            if (small !== bitmap) small.recycle()
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun rotated(src: Bitmap, degrees: Int): Bitmap =
         Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
 
@@ -149,5 +168,8 @@ class ScanAnalyzer {
 
         /** Long side of the copy the table grid is searched on for the highlighted cells. */
         const val GRID_SIDE = 1600
+
+        /** Long side of the colour copy the handwritten letters are told apart on. */
+        const val INK_SIDE = 1600
     }
 }
