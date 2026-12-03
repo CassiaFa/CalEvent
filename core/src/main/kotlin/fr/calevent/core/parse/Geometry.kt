@@ -78,7 +78,7 @@ internal fun ocrTiltDegrees(text: RecognizedText): Double {
  * Splits OCR lines into tokens in the frame rotated clockwise by [rotation]. Words separated by a
  * wide gap become separate tokens (OCR engines often merge neighbouring table cells into a line).
  */
-internal fun tokenize(text: RecognizedText, rotation: Int): List<Token> {
+internal fun tokenize(text: RecognizedText, rotation: Int, minConfidence: Double = MIN_TOKEN_CONFIDENCE): List<Token> {
     val w = text.width.toDouble()
     val h = text.height.toDouble()
     val tokens = ArrayList<Token>()
@@ -105,7 +105,7 @@ internal fun tokenize(text: RecognizedText, rotation: Int): List<Token> {
         }
         flush()
     }
-    return tokens.filter { t -> t.confidence >= MIN_TOKEN_CONFIDENCE && t.text.any { it.isLetterOrDigit() } }
+    return tokens.filter { t -> t.confidence >= minConfidence && t.text.any { it.isLetterOrDigit() } }
 }
 
 /**

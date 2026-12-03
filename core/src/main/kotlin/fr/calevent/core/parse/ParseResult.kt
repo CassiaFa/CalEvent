@@ -14,9 +14,11 @@ enum class ScheduleKind(val label: String) {
     WEEKLY("Planning de la semaine"),
     TEAM_CODES("Planning d'équipe à codes"),
     TEAM_HOURS("Planning d'équipe horaire"),
+    /** Semester or year calendar, one column per month, each team member's days marked in their ink colour. */
+    SEMESTER("Calendrier annuel"),
     UNKNOWN("Planning non reconnu");
 
-    val isTeam: Boolean get() = this == TEAM_CODES || this == TEAM_HOURS
+    val isTeam: Boolean get() = this == TEAM_CODES || this == TEAM_HOURS || this == SEMESTER
 }
 
 /** Problem noticed while reading the photo; [message] is shown to the user. */
@@ -41,7 +43,7 @@ class ParseResult internal constructor(
     val kind: ScheduleKind,
     /** How strongly the layout matches [kind], 0..1. */
     val kindScore: Double,
-    /** Slots of a calendar or weekly schedule; for [ScheduleKind.TEAM_HOURS], everyone's slots. */
+    /** Slots of a calendar or weekly schedule; for [ScheduleKind.TEAM_HOURS] and [ScheduleKind.SEMESTER], everyone's slots. */
     val slots: List<Slot>,
     /** Raw codes of a [ScheduleKind.TEAM_CODES] schedule, null otherwise. */
     val team: TeamSchedule?,
@@ -82,7 +84,7 @@ class ParseResult internal constructor(
                     }
             }
         }
-        ScheduleKind.TEAM_HOURS ->
+        ScheduleKind.TEAM_HOURS, ScheduleKind.SEMESTER ->
             if (person == null) emptyList()
             else person.searchKey().let { key -> slots.filter { it.person?.searchKey() == key } }
         else -> slots

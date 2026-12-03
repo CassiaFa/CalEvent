@@ -69,6 +69,12 @@ internal class Context(
     val codes: ShiftCodeTable,
     /** Median token height in the working frame. */
     val lineHeight: Double,
+    /** Every OCR word on its own, in the working frame (the tokens merge neighbouring words), even unsure ones. */
+    val words: List<Token> = emptyList(),
+    /** Maps the working frame back to [image]'s coordinates. */
+    val frame: Frame = Frame(0, 0.0, image.width.toDouble(), image.height.toDouble()),
+    /** Colour pixels of the photo the text was read on, when available (read lazily: only some layouts need them). */
+    val pixels: () -> fr.calevent.core.image.ArgbImage? = { null },
 )
 
 /**

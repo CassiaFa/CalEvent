@@ -1,6 +1,7 @@
 package fr.calevent.core.parse
 
 import fr.calevent.core.ShiftCodeTable
+import fr.calevent.core.image.ArgbImage
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -25,10 +26,18 @@ object ScheduleParser {
 
     /**
      * Parses [text] (pixel coordinates of the photo). [today] anchors years and months that are not
-     * written; [codes] tells shift codes apart from other text.
+     * written; [codes] tells shift codes apart from other text. [pixels] gives the colour photo the text
+     * was read on (any size with the same proportions); it is only called for layouts that need it (letters
+     * told apart by ink colour, [ScheduleKind.SEMESTER]), at most once.
      */
-    fun parse(text: RecognizedText, today: LocalDate, codes: ShiftCodeTable = ShiftCodeTable()): ParseResult {
-        val attempts = candidateRotations(text).map { analyze(text, it, today, codes) }
+    fun parse(
+        text: RecognizedText,
+        today: LocalDate,
+        codes: ShiftCodeTable = ShiftCodeTable(),
+        pixels: (() -> ArgbImage?)? = null,
+    ): ParseResult {
+        val image by lazy { pixels?.invoke() }
+        val attempts = candidateRotations(text).map { analyze(text, it, today, codes) { image } }
         val best = attempts.maxWith(compareBy<Attempt>({ it.analysis.score }, { it.analysis.size }))
 
         val warnings = ArrayList<ParseWarning>()
@@ -51,15 +60,27 @@ object ScheduleParser {
         val rotation: Int, val skew: Double, val tokenCount: Int, val medianConfidence: Double, val analysis: Analysis,
     )
 
-    private fun analyze(text: RecognizedText, rotation: Int, today: LocalDate, codes: ShiftCodeTable): Attempt {
+    private fun analyze(
+        text: RecognizedText, rotation: Int, today: LocalDate, codes: ShiftCodeTable, pixels: () -> ArgbImage?,
+    ): Attempt {
         val (w, h) = rotatedSize(text, rotation)
         val raw = tokenize(text, rotation)
         val skew = estimateSkewDegrees(raw, w)
         val tokens = deskew(raw, skew, w / 2, h / 2)
-        val ctx = Context(text, today, codes, tokens.map { it.box.height }.median().coerceAtLeast(1.0))
-        val candidates = listOfNotNull(analyzeWallCalendar(tokens, ctx), analyzeDateGrid(tokens, ctx))
+        val words = deskew(tokenize(text.oneWordPerLine(), rotation, minConfidence = 0.0), skew, w / 2, h / 2)
+        val frame = Frame(rotation, skew, text.width.toDouble(), text.height.toDouble())
+        val ctx = Context(text, today, codes, tokens.map { it.box.height }.median().coerceAtLeast(1.0), words, frame, pixels)
+        val candidates = listOfNotNull(analyzeWallCalendar(tokens, ctx), analyzeDateGrid(tokens, ctx), analyzeSemesterCalendar(ctx))
         val best = candidates.maxByOrNull { it.score }?.takeIf { it.score >= MIN_KIND_SCORE }
             ?: Analysis(ScheduleKind.UNKNOWN, candidates.maxOfOrNull { it.score } ?: 0.0)
         return Attempt(rotation, skew, tokens.size, tokens.map { it.confidence }.median(), best)
     }
+
+    /** The same text with each word as a line of its own. */
+    private fun RecognizedText.oneWordPerLine(): RecognizedText = copy(
+        lines = lines.flatMap { line ->
+            line.elements.ifEmpty { listOf(TextElement(line.text, line.box, line.confidence)) }
+                .map { e -> TextLine(e.text, e.box, e.confidence ?: line.confidence, line.angle) }
+        },
+    )
 }
