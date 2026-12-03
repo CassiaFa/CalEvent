@@ -1,0 +1,1 @@
+- Nouveau : calendrier annuel ou semestriel (une colonne par mois, une ligne par jour) avec une lettre manuscrite par personne. Les lettres sont regroupées par couleur d'encre, ou par forme si tout est écrit de la même couleur ; choisissez votre groupe, chaque jour marqué devient « Travail » sur la journée.
